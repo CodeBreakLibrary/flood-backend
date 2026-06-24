@@ -3,106 +3,963 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Flood Detection Dashboard</title>
+  <title>FloodWatch — Flood Detection Dashboard</title>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap');
+
+    :root {
+      --bg:       #03070f;
+      --surface:  #070d1a;
+      --surface2: #0b1424;
+      --border:   #162240;
+      --accent:   #1a65d6;
+      --accent2:  #4a94f5;
+      --accent3:  #082f80;
+      --warn:     #d97706;
+      --critical: #dc2626;
+      --offline:  #b91c1c;
+      --safe:     #16a34a;
+      --text:     #dde6f5;
+      --muted:    #4d6490;
+      --label:    #7a9ac4;
+    }
+
     * { margin: 0; padding: 0; box-sizing: border-box; }
 
     body {
-      background-color: #0f1117;
-      color: #e0e0e0;
-      font-family: 'Segoe UI', sans-serif;
-      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      min-height: 100vh;
+      padding-bottom: 48px;
     }
 
+    /* ── Rain canvas (signature element) ── */
+    #rain-canvas {
+      position: fixed;
+      top: 0; left: 0;
+      width: 100%; height: 100%;
+      pointer-events: none;
+      z-index: 0;
+      opacity: 0;
+      transition: opacity 2s ease;
+    }
+    #rain-canvas.active { opacity: 1; }
+
+    /* ── Header ── */
     header {
-      text-align: center;
-      padding: 20px 0;
-      border-bottom: 1px solid #2a2d3e;
-      margin-bottom: 30px;
+      position: sticky;
+      top: 0;
+      z-index: 200;
+      background: rgba(3, 7, 15, 0.92);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
     }
-
-    header h1 {
-      font-size: 28px;
-      color: #00b4d8;
-      letter-spacing: 2px;
-    }
-
-    header p {
-      font-size: 13px;
-      color: #666;
-      margin-top: 5px;
-    }
-
-    .cards {
+    .header-inner {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 0 32px;
+      height: 64px;
       display: flex;
-      gap: 20px;
-      justify-content: center;
-      flex-wrap: wrap;
-      margin-bottom: 30px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
     }
 
-    .card {
-      background: #1a1d2e;
-      border-radius: 12px;
-      padding: 24px 32px;
-      min-width: 200px;
-      text-align: center;
-      border: 1px solid #2a2d3e;
-      flex: 1;
-      max-width: 250px;
+    /* Logo */
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-shrink: 0;
     }
-
-    .card .label {
-      font-size: 12px;
-      color: #888;
-      text-transform: uppercase;
-      letter-spacing: 1px;
-      margin-bottom: 10px;
+    .logo-mark {
+      width: 34px; height: 34px;
+      background: var(--accent);
+      border-radius: 7px;
+      display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 16px rgba(26,101,214,0.45);
     }
-
-    .card .value {
-      font-size: 36px;
-      font-weight: bold;
-      color: #00b4d8;
-    }
-
-    .card .unit {
-      font-size: 14px;
-      color: #555;
-      margin-top: 4px;
-    }
-
-    .alert-banner {
-      display: none;
-      background: #ff4d4d;
-      color: white;
-      text-align: center;
-      padding: 14px;
-      border-radius: 10px;
+    .logo-mark svg { width: 18px; height: 18px; }
+    .logo-text {
       font-size: 16px;
-      font-weight: bold;
-      margin-bottom: 30px;
-      animation: pulse 1s infinite alternate;
+      font-weight: 700;
+      letter-spacing: -0.2px;
+      color: var(--text);
     }
-
-    @keyframes pulse {
-      from { opacity: 1; }
-      to { opacity: 0.6; }
+    .logo-text em {
+      font-style: normal;
+      color: var(--accent2);
     }
-
-    .flood-level-bar {
-      background: #1a1d2e;
-      border-radius: 12px;
-      padding: 24px;
-      margin-bottom: 30px;
-      border: 1px solid #2a2d3e;
-    }
-
-    .flood-level-bar h2 {
-      font-size: 14px;
-      color: #888;
+    .logo-sub {
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.8px;
       text-transform: uppercase;
-      letter-spacing: 1px;
+      margin-top: 1px;
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* Header center: weather */
+    .header-weather {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      background: rgba(26,101,214,0.08);
+      border: 1px solid rgba(26,101,214,0.2);
+      border-radius: 8px;
+      padding: 8px 16px;
+    }
+    .hw-icon svg { width: 22px; height: 22px; color: var(--accent2); }
+    .hw-divider {
+      width: 1px; height: 28px;
+      background: var(--border);
+    }
+    .hw-stat { text-align: center; }
+    .hw-val {
+      font-size: 15px;
+      font-weight: 600;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--text);
+      line-height: 1;
+    }
+    .hw-key {
+      font-size: 9px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-top: 3px;
+    }
+    .hw-location {
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 0.3px;
+    }
+
+    /* Header right */
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-shrink: 0;
+    }
+    .refresh-info {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: 'JetBrains Mono', monospace;
+      text-align: right;
+    }
+    .live-badge {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--safe);
+      font-family: 'JetBrains Mono', monospace;
+      letter-spacing: 0.5px;
+      border: 1px solid rgba(22,163,74,0.3);
+      border-radius: 20px;
+      padding: 5px 12px;
+      background: rgba(22,163,74,0.06);
+    }
+    .live-dot {
+      width: 6px; height: 6px;
+      background: var(--safe);
+      border-radius: 50%;
+      animation: pulse 1.6s ease-in-out infinite;
+    }
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.3; transform: scale(0.8); }
+    }
+
+    /* ── Main ── */
+    main {
+      position: relative;
+      z-index: 1;
+      padding: 28px 32px;
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+
+    /* ── Alert Banner ── */
+    #alert-banner {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: rgba(185, 28, 28, 0.12);
+      border: 1px solid rgba(220, 38, 38, 0.5);
+      border-radius: 8px;
+      padding: 12px 18px;
+      margin-bottom: 24px;
+      font-size: 13px;
+      font-weight: 600;
+      color: #fca5a5;
+      letter-spacing: 0.2px;
+    }
+    #alert-banner.hidden { display: none; }
+    .alert-icon-wrap {
+      width: 28px; height: 28px;
+      background: rgba(220, 38, 38, 0.2);
+      border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .alert-icon-wrap svg { width: 14px; height: 14px; color: #f87171; }
+
+    /* ── Section header ── */
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
       margin-bottom: 16px;
     }
+    .section-title {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 1.2px;
+    }
+    .section-line {
+      flex: 1;
+      height: 1px;
+      background: var(--border);
+    }
+    .section-count {
+      font-size: 10px;
+      color: var(--muted);
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    /* ── Station Grid ── */
+    .stations-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
+      gap: 14px;
+      margin-bottom: 28px;
+    }
+
+    .station-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 18px 18px 14px;
+      position: relative;
+      overflow: hidden;
+      transition: border-color 0.25s, box-shadow 0.25s, background 0.25s;
+    }
+    .station-card::after {
+      content: '';
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      border-radius: 10px 10px 0 0;
+      transition: background 0.3s;
+    }
+    .station-card.safe::after     { background: var(--safe); }
+    .station-card.warning::after  { background: var(--warn); }
+    .station-card.critical::after { background: var(--critical); }
+    .station-card.offline::after  { background: var(--offline); }
+
+    .station-card.warning  { border-color: #44270a; }
+    .station-card.critical { border-color: #4a0d0d; }
+    .station-card.offline  {
+      border-color: #4a0d0d;
+      background: linear-gradient(155deg, #0c0506 0%, #070d1a 100%);
+      box-shadow: 0 0 20px rgba(185,28,28,0.12), inset 0 0 40px rgba(185,28,28,0.04);
+    }
+
+    .station-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 14px;
+    }
+    .station-name {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .station-id {
+      font-size: 10px;
+      color: var(--muted);
+      font-family: 'JetBrains Mono', monospace;
+      margin-top: 2px;
+    }
+
+    .status-pill {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      padding: 3px 9px;
+      border-radius: 20px;
+    }
+    .status-pill .pill-dot {
+      width: 5px; height: 5px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .status-pill.safe     { background: rgba(22,163,74,0.12);  color: #4ade80; }
+    .status-pill.safe .pill-dot     { background: #4ade80; }
+    .status-pill.warning  { background: rgba(217,119,6,0.12);  color: #fbbf24; }
+    .status-pill.warning .pill-dot  { background: #fbbf24; }
+    .status-pill.critical { background: rgba(220,38,38,0.12);  color: #f87171; }
+    .status-pill.critical .pill-dot { background: #f87171; }
+    .status-pill.offline  { background: rgba(185,28,28,0.15);  color: #f87171; border: 1px solid rgba(185,28,28,0.4); }
+    .status-pill.offline .pill-dot  { background: #b91c1c; animation: pulse 1.6s ease-in-out infinite; }
+
+    /* Metrics row */
+    .station-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 10px;
+    }
+    .metric { text-align: center; }
+    .metric-value {
+      font-size: 20px;
+      font-weight: 700;
+      font-family: 'JetBrains Mono', monospace;
+      color: var(--accent2);
+      line-height: 1;
+    }
+    .metric-value.safe { color: #4ade80; }
+    .metric-value.warn { color: #fbbf24; }
+    .metric-value.crit { color: #f87171; }
+    .metric-value.off  { color: #6b1c1c; }
+    .metric-unit {
+      font-size: 9px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+      margin-top: 3px;
+    }
+
+    /* water bar */
+    .water-col-wrap { display: flex; flex-direction: column; align-items: center; }
+    .water-col-track {
+      width: 6px; height: 40px;
+      background: var(--surface2);
+      border-radius: 3px;
+      overflow: hidden;
+      margin-bottom: 4px;
+      position: relative;
+    }
+    .water-col-fill {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      background: var(--safe);
+      border-radius: 3px;
+      transition: height 0.7s cubic-bezier(0.4,0,0.2,1);
+    }
+    .water-col-fill.warn { background: var(--warn); }
+    .water-col-fill.crit { background: var(--critical); }
+    .water-col-fill.off  { background: #6b1c1c; height: 100% !important; opacity: 0.35; }
+
+    .station-footer {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 10px;
+      color: var(--muted);
+      font-family: 'JetBrains Mono', monospace;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .station-footer svg { width: 10px; height: 10px; opacity: 0.5; flex-shrink: 0; }
+    .station-card.offline .station-footer { color: #6b1c1c; }
+
+    /* ── Bottom grid ── */
+    .bottom-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    @media (max-width: 900px) {
+      .bottom-grid { grid-template-columns: 1fr; }
+      main { padding: 16px; }
+      .header-inner { padding: 0 16px; }
+      .header-weather { display: none; }
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 20px;
+    }
+    .panel-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-icon {
+      width: 28px; height: 28px;
+      background: var(--surface2);
+      border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .panel-icon svg { width: 14px; height: 14px; color: var(--accent2); }
+    .panel-title {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--label);
+      letter-spacing: 0.2px;
+    }
+
+    /* Chart */
+    .chart-controls select {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 5px 10px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-family: 'Inter', sans-serif;
+      outline: none;
+      cursor: pointer;
+      margin-bottom: 14px;
+    }
+    #historyChart { max-height: 210px; }
+
+    /* Camera */
+    .camera-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .cam-thumb {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      aspect-ratio: 4/3;
+      position: relative;
+    }
+    .cam-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .cam-label {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      background: linear-gradient(transparent, rgba(0,0,0,0.75));
+      padding: 10px 8px 6px;
+      font-size: 9px;
+      color: #94a3b8;
+      font-family: 'JetBrains Mono', monospace;
+    }
+    .cam-placeholder {
+      width: 100%; height: 100%;
+      display: flex; flex-direction: column;
+      align-items: center; justify-content: center;
+      gap: 6px;
+      color: var(--muted);
+    }
+    .cam-placeholder svg { width: 22px; height: 22px; opacity: 0.2; }
+    .cam-placeholder span { font-size: 10px; opacity: 0.4; }
+
+    /* ── Map panel (full width below bottom grid) ── */
+    .map-panel {
+      margin-top: 16px;
+    }
+    .map-panel iframe {
+      width: 100%;
+      height: 460px;
+      border: none;
+      border-radius: 7px;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+
+<!-- Rain canvas -->
+<canvas id="rain-canvas"></canvas>
+
+<header>
+  <div class="header-inner">
+    <!-- Logo -->
+    <div class="logo">
+      <div class="logo-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 2C6 8 4 12 4 15a8 8 0 0016 0c0-3-2-7-8-13z"/>
+        </svg>
+      </div>
+      <div>
+        <div class="logo-text">Flood<em>Watch</em></div>
+        <div class="logo-sub">Brgy. Talayan · QC</div>
+      </div>
+    </div>
+
+    <!-- Weather -->
+    <div class="header-weather" id="header-weather">
+      <div class="hw-icon" id="hw-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M2 12h2M20 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/>
+        </svg>
+      </div>
+      <div class="hw-stat">
+        <div class="hw-val" id="hw-temp">—°C</div>
+        <div class="hw-key">Temp</div>
+      </div>
+      <div class="hw-divider"></div>
+      <div class="hw-stat">
+        <div class="hw-val" id="hw-humidity">—%</div>
+        <div class="hw-key">Humidity</div>
+      </div>
+      <div class="hw-divider"></div>
+      <div class="hw-stat">
+        <div class="hw-val" id="hw-wind">— km/h</div>
+        <div class="hw-key">Wind</div>
+      </div>
+      <div class="hw-divider"></div>
+      <div class="hw-stat">
+        <div class="hw-val" id="hw-cond" style="font-size:12px;">—</div>
+        <div class="hw-key">Condition</div>
+      </div>
+    </div>
+
+    <!-- Right -->
+    <div class="header-right">
+      <div class="refresh-info" id="refresh-timer">Refreshing in 10s</div>
+      <div class="live-badge">
+        <div class="live-dot"></div>
+        LIVE
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <!-- Alert -->
+  <div id="alert-banner" class="hidden">
+    <div class="alert-icon-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>
+      </svg>
+    </div>
+    <span id="alert-text">CRITICAL FLOOD LEVEL DETECTED</span>
+  </div>
+
+  <!-- Stations -->
+  <div class="section-header">
+    <div class="section-title">Monitoring Stations</div>
+    <div class="section-line"></div>
+    <div class="section-count" id="station-count">8 stations</div>
+  </div>
+  <div class="stations-grid" id="stations-grid"></div>
+
+  <!-- Chart + Cameras -->
+  <div class="bottom-grid">
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+          </svg>
+        </div>
+        <div class="panel-title">Historical Water Levels</div>
+      </div>
+      <div class="chart-controls">
+        <select id="chart-sensor">
+          <option value="sensor_01">Street 1</option>
+          <option value="sensor_02">Street 2</option>
+          <option value="sensor_03">Street 3</option>
+          <option value="sensor_04">Street 4</option>
+          <option value="sensor_05">Street 5</option>
+          <option value="sensor_06">Street 6</option>
+          <option value="sensor_07">Street 7</option>
+          <option value="sensor_08">Street 8</option>
+        </select>
+      </div>
+      <canvas id="historyChart"></canvas>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header">
+        <div class="panel-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/>
+          </svg>
+        </div>
+        <div class="panel-title">Station Cameras</div>
+      </div>
+      <div class="camera-grid" id="camera-grid"></div>
+    </div>
+
+  </div>
+
+  <!-- Weather Map -->
+  <div class="panel map-panel">
+    <div class="panel-header">
+      <div class="panel-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 3l7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/><path d="M13 13l6 6"/>
+        </svg>
+      </div>
+      <div class="panel-title">Philippines Weather — Live Typhoon Tracker</div>
+    </div>
+    <iframe
+      src="https://embed.windy.com/embed2.html?lat=12.5&lon=122.5&zoom=5&level=surface&overlay=wind&menu=&message=&marker=&calendar=&pressure=&type=map&location=coordinates&detail=&detailLat=12.5&detailLon=122.5&metricWind=km%2Fh&metricTemp=%C2%B0C&radarRange=-1"
+      allowfullscreen>
+    </iframe>
+  </div>
+
+</main>
+
+<script>
+  const STATIONS = [
+    { id: 'sensor_01', name: 'Street 1' },
+    { id: 'sensor_02', name: 'Street 2' },
+    { id: 'sensor_03', name: 'Street 3' },
+    { id: 'sensor_04', name: 'Street 4' },
+    { id: 'sensor_05', name: 'Street 5' },
+    { id: 'sensor_06', name: 'Street 6' },
+    { id: 'sensor_07', name: 'Street 7' },
+    { id: 'sensor_08', name: 'Street 8' },
+  ];
+
+  // ── SVG helpers ──
+  const CLOCK_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>`;
+
+  // ── Status logic ──
+  function getStatus(d) {
+    if (d === null || d === undefined) return 'offline';
+    if (d > 150) return 'safe';
+    if (d >= 50)  return 'warning';
+    return 'critical';
+  }
+  const STATUS_LABEL = { safe: 'SAFE', warning: 'WARNING', critical: 'CRITICAL', offline: 'OFFLINE' };
+
+  function waterFill(d) {
+    if (d === null) return 0;
+    return Math.max(0, Math.min(100, ((200 - d) / 200) * 100));
+  }
+
+  // ── Rain canvas (activates when any station is warning/critical) ──
+  const rainCanvas = document.getElementById('rain-canvas');
+  const rctx = rainCanvas.getContext('2d');
+  let drops = [];
+  let rainActive = false;
+
+  function resizeRain() {
+    rainCanvas.width  = window.innerWidth;
+    rainCanvas.height = window.innerHeight;
+  }
+  resizeRain();
+  window.addEventListener('resize', resizeRain);
+
+  function initDrops() {
+    drops = Array.from({ length: 120 }, () => ({
+      x: Math.random() * rainCanvas.width,
+      y: Math.random() * rainCanvas.height,
+      len: 8 + Math.random() * 14,
+      speed: 6 + Math.random() * 8,
+      opacity: 0.04 + Math.random() * 0.08,
+    }));
+  }
+  initDrops();
+
+  function drawRain() {
+    rctx.clearRect(0, 0, rainCanvas.width, rainCanvas.height);
+    drops.forEach(d => {
+      rctx.beginPath();
+      rctx.moveTo(d.x, d.y);
+      rctx.lineTo(d.x - 1, d.y + d.len);
+      rctx.strokeStyle = `rgba(74,148,245,${d.opacity})`;
+      rctx.lineWidth = 1;
+      rctx.stroke();
+      d.y += d.speed;
+      if (d.y > rainCanvas.height) {
+        d.y = -d.len;
+        d.x = Math.random() * rainCanvas.width;
+      }
+    });
+    requestAnimationFrame(drawRain);
+  }
+  drawRain();
+
+  function setRain(active) {
+    if (active === rainActive) return;
+    rainActive = active;
+    rainCanvas.classList.toggle('active', active);
+  }
+
+  // ── Build station cards ──
+  function buildCards() {
+    const grid = document.getElementById('stations-grid');
+    grid.innerHTML = '';
+    STATIONS.forEach(s => {
+      const card = document.createElement('div');
+      card.className = 'station-card offline';
+      card.id = `card-${s.id}`;
+      card.innerHTML = `
+        <div class="station-header">
+          <div>
+            <div class="station-name">${s.name}</div>
+            <div class="station-id">${s.id}</div>
+          </div>
+          <div class="status-pill offline" id="badge-${s.id}">
+            <div class="pill-dot"></div>
+            <span>OFFLINE</span>
+          </div>
+        </div>
+        <div class="station-metrics">
+          <div class="metric">
+            <div class="water-col-wrap">
+              <div class="water-col-track">
+                <div class="water-col-fill off" id="wcol-${s.id}"></div>
+              </div>
+            </div>
+            <div class="metric-value off" id="dist-${s.id}">—</div>
+            <div class="metric-unit">cm</div>
+          </div>
+          <div class="metric">
+            <div class="metric-value off" id="temp-${s.id}">—</div>
+            <div class="metric-unit">°C</div>
+          </div>
+          <div class="metric">
+            <div class="metric-value off" id="hum-${s.id}">—</div>
+            <div class="metric-unit">% RH</div>
+          </div>
+        </div>
+        <div class="station-footer" id="ts-${s.id}">
+          ${CLOCK_SVG} No data received
+        </div>
+      `;
+      grid.appendChild(card);
+    });
+  }
+
+  // ── Build cameras ──
+  function buildCameras() {
+    const grid = document.getElementById('camera-grid');
+    grid.innerHTML = '';
+    STATIONS.slice(0, 4).forEach(s => {
+      const thumb = document.createElement('div');
+      thumb.className = 'cam-thumb';
+      thumb.id = `cam-${s.id}`;
+      thumb.innerHTML = `
+        <div class="cam-placeholder">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/>
+          </svg>
+          <span>No image</span>
+        </div>
+        <div class="cam-label">${s.name}</div>
+      `;
+      grid.appendChild(thumb);
+    });
+  }
+
+  // ── Update card ──
+  function updateCard(sensorId, reading) {
+    const dist   = reading?.distance ?? null;
+    const status = getStatus(dist);
+
+    const card   = document.getElementById(`card-${sensorId}`);
+    const badge  = document.getElementById(`badge-${sensorId}`);
+    const distEl = document.getElementById(`dist-${sensorId}`);
+    const tempEl = document.getElementById(`temp-${sensorId}`);
+    const humEl  = document.getElementById(`hum-${sensorId}`);
+    const tsEl   = document.getElementById(`ts-${sensorId}`);
+    const wcol   = document.getElementById(`wcol-${sensorId}`);
+    if (!card) return;
+
+    card.className  = `station-card ${status}`;
+    badge.className = `status-pill ${status}`;
+    badge.innerHTML = `<div class="pill-dot"></div><span>${STATUS_LABEL[status]}</span>`;
+
+    if (reading) {
+      const cc = status === 'safe' ? 'safe' : status === 'warning' ? 'warn' : 'crit';
+      distEl.textContent = Math.round(dist);
+      distEl.className   = `metric-value ${cc}`;
+      tempEl.className   = 'metric-value';
+      humEl.className    = 'metric-value';
+      tempEl.textContent = reading.temperature != null ? reading.temperature.toFixed(1) : '—';
+      humEl.textContent  = reading.humidity    != null ? reading.humidity.toFixed(0)    : '—';
+      wcol.style.height  = waterFill(dist) + '%';
+      wcol.className     = `water-col-fill ${cc}`;
+      const ts = reading.timestamp
+        ? new Date(reading.timestamp + 'Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        : '—';
+      tsEl.innerHTML = `${CLOCK_SVG} ${ts}`;
+    } else {
+      distEl.className = tempEl.className = humEl.className = 'metric-value off';
+      distEl.textContent = tempEl.textContent = humEl.textContent = '—';
+      wcol.className = 'water-col-fill off';
+      wcol.style.height = '';
+      tsEl.innerHTML = `${CLOCK_SVG} No data received`;
+    }
+  }
+
+  // ── Update camera ──
+  function updateCamera(sensorId) {
+    const thumb = document.getElementById(`cam-${sensorId}`);
+    if (!thumb) return;
+    const url = `/image?sensor_id=${sensorId}&t=${Date.now()}`;
+    fetch(url).then(r => {
+      if (r.ok) {
+        const name = STATIONS.find(s => s.id === sensorId)?.name || sensorId;
+        thumb.innerHTML = `
+          <img src="${url}" alt="${name}" onerror="this.parentElement.innerHTML='<div class=cam-placeholder><svg viewBox=\\'0 0 24 24\\' fill=\\'none\\' stroke=\\'currentColor\\' stroke-width=\\'1.5\\'><path d=\\'M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z\\'/><circle cx=\\'12\\' cy=\\'13\\' r=\\'4\\'/></svg><span>No image</span></div><div class=cam-label>${name}</div>'"/>
+          <div class="cam-label">${name}</div>
+        `;
+      }
+    }).catch(() => {});
+  }
+
+  // ── Fetch all sensor data ──
+  async function fetchAllData() {
+    let criticalStations = [];
+    let alertLevel = 0; // 0=all ok, 1=warning, 2=critical
+
+    for (const s of STATIONS) {
+      try {
+        const res = await fetch(`/data?sensor_id=${s.id}`);
+        if (!res.ok) { updateCard(s.id, null); continue; }
+        const readings = await res.json();
+        if (readings?.length > 0) {
+          const latest = readings[readings.length - 1];
+          updateCard(s.id, latest);
+          const st = getStatus(latest.distance);
+          if (st === 'critical') { criticalStations.push(s.name); alertLevel = 2; }
+          else if (st === 'warning' && alertLevel < 2) alertLevel = 1;
+        } else {
+          updateCard(s.id, null);
+        }
+      } catch { updateCard(s.id, null); }
+    }
+
+    const banner = document.getElementById('alert-banner');
+    if (criticalStations.length > 0) {
+      banner.classList.remove('hidden');
+      document.getElementById('alert-text').textContent =
+        `Critical flood level detected — ${criticalStations.join(', ')}`;
+    } else {
+      banner.classList.add('hidden');
+    }
+
+    setRain(alertLevel > 0);
+    STATIONS.slice(0, 4).forEach(s => updateCamera(s.id));
+  }
+
+  // ── Chart ──
+  let historyChart = null;
+  function initChart() {
+    const ctx = document.getElementById('historyChart').getContext('2d');
+    historyChart = new Chart(ctx, {
+      type: 'line',
+      data: { labels: [], datasets: [{
+        label: 'Distance (cm)',
+        data: [],
+        borderColor: '#1a65d6',
+        backgroundColor: 'rgba(26,101,214,0.08)',
+        borderWidth: 1.5,
+        pointRadius: 2.5,
+        pointBackgroundColor: '#4a94f5',
+        tension: 0.4,
+        fill: true,
+      }]},
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: {
+          x: {
+            ticks: { color: '#4d6490', font: { size: 10, family: 'JetBrains Mono' }, maxTicksLimit: 8 },
+            grid: { color: '#162240' },
+          },
+          y: {
+            ticks: { color: '#4d6490', font: { size: 10 } },
+            grid: { color: '#162240' },
+          }
+        }
+      }
+    });
+  }
+
+  async function loadChartData(sensorId) {
+    try {
+      const res = await fetch(`/data?sensor_id=${sensorId}`);
+      if (!res.ok) return;
+      const readings = await res.json();
+      const last20 = readings.slice(-20);
+      historyChart.data.labels = last20.map(r =>
+        new Date(r.timestamp + 'Z').toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+      );
+      historyChart.data.datasets[0].data = last20.map(r => r.distance);
+      historyChart.update();
+    } catch {}
+  }
+
+  document.getElementById('chart-sensor').addEventListener('change', function () {
+    loadChartData(this.value);
+  });
+
+  // ── Weather (Open-Meteo) ──
+  const WMO_LABELS = {
+    0:'Clear', 1:'Mostly clear', 2:'Partly cloudy', 3:'Overcast',
+    45:'Foggy', 48:'Foggy',
+    51:'Light drizzle', 53:'Drizzle', 55:'Heavy drizzle',
+    61:'Light rain', 63:'Rain', 65:'Heavy rain',
+    71:'Light snow', 73:'Snow', 75:'Heavy snow',
+    80:'Showers', 81:'Rain showers', 82:'Heavy showers',
+    95:'Thunderstorm', 96:'Thunderstorm', 99:'Thunderstorm',
+  };
+
+  async function fetchWeather() {
+    try {
+      const res = await fetch(
+        'https://api.open-meteo.com/v1/forecast?latitude=14.6407&longitude=121.0176&current_weather=true&hourly=relativehumidity_2m&timezone=Asia%2FManila'
+      );
+      if (!res.ok) return;
+      const data = await res.json();
+      const cw = data.current_weather;
+      const hour = new Date(cw.time).getHours();
+      const humidity = data.hourly?.relativehumidity_2m?.[hour] ?? '—';
+
+      document.getElementById('hw-temp').textContent     = `${Math.round(cw.temperature)}°C`;
+      document.getElementById('hw-wind').textContent     = `${Math.round(cw.windspeed)} km/h`;
+      document.getElementById('hw-humidity').textContent = `${humidity}%`;
+      document.getElementById('hw-cond').textContent     = WMO_LABELS[cw.weathercode] ?? '—';
+    } catch {}
+  }
+
+  // ── Countdown ──
+  let countdown = 10;
+  let weatherCountdown = 600;
+
+  function tick() {
+    document.getElementById('refresh-timer').textContent =
+      countdown > 0 ? `Refreshing in ${countdown}s` : 'Refreshing…';
+    if (countdown === 0) {
+      fetchAllData();
+      loadChartData(document.getElementById('chart-sensor').value);
+      countdown = 10;
+    } else { countdown--; }
+
+    if (--weatherCountdown <= 0) { fetchWeather(); weatherCountdown = 600; }
+  }
+
+  // ── Init ──
+  buildCards();
+  buildCameras();
+  initChart();
+  fetchAllData();
+  fetchWeather();
+  loadChartData('sensor_01');
+  setInterval(tick, 1000);
+</script>
+</body>
+</html>
